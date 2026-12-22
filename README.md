@@ -36,4 +36,18 @@ https://fastly.jsdelivr.net/gh/freeformgrit/tvbox-config@main/output/老刘备.j
 > 仅供学习交流，请遵守当地法律法规，请勿商用。
 
 <!-- STATUS_START -->
+> 🔄 最近更新：2026-12-22 17:18:30（北京时间） · 成功 **8/10** 个源
+
+| 配置源 | 状态 | 使用地址 |
+| --- | --- | --- |
+| 肥猫 | ✅ 成功 | `http://肥猫.net/tv` |
+| 饭太硬 | ❌ 失败 | HTTPConnectionPool(host='www.xn--sss604efuw.xyz', port=80... |
+| 王二小 | ✅ 成功 | `https://d.kstore.dev/download/9280/wex.json` |
+| 老刘备 | ✅ 成功 | `https://raw.liucn.cc/box/m.json` |
+| 小马 | ✅ 成功 | `https://szyyds.cn/tv/x.json` |
+| 讴歌 | ❌ 失败 | HTTPSConnectionPool(host='xn--dkw0c.v.nxog.top', port=443... |
+| 4K小盒子 | ✅ 成功 | `http://xhztv.top/4k.json` |
+| 小盒子单仓 | ✅ 成功 | `http://xhztv.top/xhz` |
+| 拾光多仓 | ✅ 成功 | `http://xmbjm.fh4u.org/dc.txt` |
+| 挺好分享多仓 | ✅ 成功 | `http://ztha.top/TVBox/GYCK.json` |
 <!-- STATUS_END -->
