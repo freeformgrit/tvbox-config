@@ -283,9 +283,9 @@ def main():
                 json.dump(data, f, ensure_ascii=False)
             fetched.append((sid, name, data))
             ok_count += 1
-            status_sources.append({"name": name, "ok": True, "used_url": used_url})
+            status_sources.append({"id": sid, "name": name, "ok": True, "used_url": used_url})
         else:
-            status_sources.append({"name": name, "ok": False, "error": err})
+            status_sources.append({"id": sid, "name": name, "ok": False, "error": err})
         time.sleep(SOURCE_INTERVAL)
 
     # 写多仓订阅
