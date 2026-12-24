@@ -1,5 +1,6 @@
 # tvbox-config
-仿照的这个网页https://github.com/Lightconer/tvbox-ysc-config用workbuddy建立了自己的源，不太懂，也可能爬的作者的。
+仿照的这个网页https://github.com/Lightconer/tvbox-ysc-config
+用workbuddy建立了自己的源，不太懂，也可能爬的作者的。
 TVBox / FongMi 影视 多源聚合配置（净化增强版），由 GitHub Actions 每日自动更新。
 
 ## 使用方式
