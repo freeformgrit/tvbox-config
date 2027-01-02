@@ -29,6 +29,8 @@ import requests
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 CONFIG_FILE = os.path.join(ROOT, "config", "sources.json")
 OUTPUT_DIR = os.path.join(ROOT, "output")
+# 持久化的域名失效计数文件（跨运行记住"某域名连续失效几次"，用于自动恢复）
+BROKEN_FILE = os.path.join(ROOT, "config", "broken_domains.json")
 
 DEFAULT_REPO = "freeformgrit/tvbox-config"
 
@@ -42,10 +44,14 @@ SOURCE_INTERVAL = 2
 TVBOX_KEYS = ("sites", "spiders", "lives", "store", "exts", "parses", "flags")
 MULTI_KEYS = ("urls", "订阅")
 
-# 【增强】已知失效/需清理的域名（这些域名 DNS 无记录，会导致客户端下载卡死）
+# 【增强】已知永久失效域名（DNS 长期无记录，直接剔除；这类不会再恢复）
 BLOCKED_DOMAINS = (
     "material.1989.click",
 )
+
+# 【增强】动态失效域名：连续失效达到该次数才清理（避免偶发 DNS 抖动误杀），
+# 源恢复后计数自动归零，对应字段自然恢复，无需人工干预。
+BROKEN_THRESHOLD = 2
 
 
 def _strip_js_comments(text: str) -> str:
@@ -131,7 +137,26 @@ def fetch_config(url: str) -> dict:
     raise last_err
 
 
-# ============ 【增强】失效域名清理 ============
+# ============ 【增强】失效域名清理（动态检测 + 自动恢复） ============
+
+def _load_broken() -> dict:
+    """读取持久化的域名失效计数。结构：{域名: 连续失效次数}"""
+    if not os.path.exists(BROKEN_FILE):
+        return {}
+    try:
+        with open(BROKEN_FILE, "r", encoding="utf-8") as f:
+            d = json.load(f)
+            return d if isinstance(d, dict) else {}
+    except Exception:
+        return {}
+
+
+def _save_broken(broken: dict) -> None:
+    """写回域名失效计数（清除已恢复/已归零的条目）。"""
+    broken = {k: v for k, v in broken.items() if v > 0}
+    with open(BROKEN_FILE, "w", encoding="utf-8") as f:
+        json.dump(broken, f, ensure_ascii=False, indent=2)
+
 
 def _domain_resolves(host: str) -> bool:
     """用系统 DNS 探测域名是否可解析；解析失败返回 False。"""
@@ -149,34 +174,48 @@ def _host_of(url: str) -> str:
         return ""
 
 
-def clean_broken_domains(data: dict) -> dict:
-    """【增强】清理配置中指向失效域名的字段：
-    - 命中 BLOCKED_DOMAINS 的域名直接剔除对应字段
-    - 对 lives 里的 epg 字段做一次 DNS 探测，失效则清空（仅清 epg，保留直播源本身）
-    返回清理后的 data（原地修改并返回）。
+def _should_clean_host(host: str, broken: dict) -> bool:
+    """判断该域名本次是否应被清理：
+    - 命中 BLOCKED_DOMAINS（永久失效）→ 直接清理
+    - 否则探测 DNS：解析失败则连续失效计数 +1，达到 BROKEN_THRESHOLD 才清理；
+      解析成功则计数归零（源恢复，自动恢复）。
     """
+    blocked = any(bd in host for bd in BLOCKED_DOMAINS)
+    if blocked:
+        return True
+    if _domain_resolves(host):
+        # 源已恢复，清零计数
+        broken[host] = 0
+        return False
+    # 解析失败：累计
+    broken[host] = broken.get(host, 0) + 1
+    return broken[host] >= BROKEN_THRESHOLD
+
+
+def clean_broken_domains(data: dict) -> dict:
+    """【增强】清理配置中指向失效域名的字段（动态检测 + 自动恢复）：
+    - 永久封禁域名(BLOCKED_DOMAINS)直接剔除
+    - 其余域名做 DNS 探测，连续 BROKEN_THRESHOLD 次失效才清空 epg
+    - 源恢复后计数归零，字段自动回来（每次更新都从上游重新拉取，天然可恢复）
+    仅清 epg（节目表），保留直播源本体 url，避免误删。
+    """
+    broken = _load_broken()
     lives = data.get("lives") or []
     cleaned_epg = 0
     for lv in lives:
         if not isinstance(lv, dict):
             continue
-        for key in ("epg", "url"):
-            val = lv.get(key)
-            if not isinstance(val, str) or not val.startswith("http"):
-                continue
-            host = _host_of(val)
-            if not host:
-                continue
-            blocked = any(bd in host for bd in BLOCKED_DOMAINS)
-            if blocked or not _domain_resolves(host):
-                if key == "epg":
-                    # epg 只是节目表，清空不影响直播观看
-                    lv[key] = ""
-                    cleaned_epg += 1
-                # url 是直播源本体，DNS 探测不稳定时不轻易删，仅对明确封禁域名处理
-                elif blocked:
-                    lv[key] = ""
-                    cleaned_epg += 1
+        # 只处理 epg（节目表）；直播源 url 本体不因 DNS 抖动而删
+        val = lv.get("epg")
+        if not isinstance(val, str) or not val.startswith("http"):
+            continue
+        host = _host_of(val)
+        if not host:
+            continue
+        if _should_clean_host(host, broken):
+            lv["epg"] = ""
+            cleaned_epg += 1
+    _save_broken(broken)
     if cleaned_epg:
         print(f"      【清理】已清理 {cleaned_epg} 处失效域名引用")
     return data
